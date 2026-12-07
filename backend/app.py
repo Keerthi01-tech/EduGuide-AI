@@ -20,6 +20,17 @@ app = Flask(__name__)
 CORS(app)
 app.json.sort_keys = False
 
+# Only people with the invite code can create a teacher (or any non-student) account
+@app.before_request
+def protect_staff_signup():
+    if request.path == "/register" and request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        role = str(data.get("role", "student")).strip().lower()
+        if role != "student":
+            code = os.environ.get("TEACHER_INVITE_CODE")
+            if not code or data.get("invite_code") != code:
+                return jsonify({"error": "Teacher accounts need an invite code. Please contact the administrator."}), 403
+
 # Tell Flask where the database lives
 BASE_DIR = Path(__file__).resolve().parent.parent
 
