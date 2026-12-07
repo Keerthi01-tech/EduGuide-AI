@@ -4808,6 +4808,14 @@ section {
 
                     <!-- STUDENT-ONLY FIELDS (shown only when role = student) -->
 
+                    <!-- TEACHER INVITE CODE (shown only when role = teacher) -->
+                    <div class="form-group" id="inviteCodeGroup" style="display:none;">
+                        <label for="inviteCodeField">Teacher invite code</label>
+                        <div class="input-wrapper">
+                            <span class="input-icon">🔑</span>
+                            <input type="password" id="inviteCodeField" name="inviteCodeField" placeholder="Enter the code from your administrator" autocomplete="off">
+                        </div>
+                    </div>
                     <div class="form-row" id="studentOnlyFields" style="display:none;">
 
                         <div class="form-group">
@@ -5829,6 +5837,17 @@ const signupRole =
 
 const studentOnlyFields =
     document.getElementById("studentOnlyFields");
+    const inviteCodeGroup = document.getElementById("inviteCodeGroup");
+    const inviteCodeField = document.getElementById("inviteCodeField");
+
+    signupRole.addEventListener("change", function () {
+        if (signupRole.value === "teacher") {
+            inviteCodeGroup.style.display = "block";
+        } else {
+            inviteCodeGroup.style.display = "none";
+            inviteCodeField.value = "";
+        }
+    });
 
 const studentIdField =
     document.getElementById("studentIdField");
@@ -6200,6 +6219,7 @@ signupForm.addEventListener(
                         password: signupPassword.value,
                         role: signupRole.value,
                         student_id: studentIdField.value.trim(),
+                        invite_code: inviteCodeField.value.trim(),
                         course: courseField.value.trim()
                     })
                 }
