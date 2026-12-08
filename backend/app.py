@@ -410,6 +410,56 @@ def recommendations():
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
+def build_fallback_answer(risk_label, contributing_factors, actions, goals, resources, question):
+    """Answer from the approved recommendations when the local AI (Ollama) is not available."""
+    import re
+
+    risk = str(risk_label).lower()
+    words = set(re.findall(r"[a-z]+", (question or "").lower()))
+    factors = [name.replace("_", " ") for name, value in contributing_factors[:3]]
+
+    if risk == "low":
+        opening = "Good news: your risk level is low, which means your current habits are working well."
+    elif risk == "medium":
+        opening = "Your risk level is medium. A few areas need attention, and small changes can make a real difference."
+    else:
+        opening = "Your risk level is high. That is a signal to get support early, and there are clear steps you can start today."
+
+    parts = [opening]
+    if factors:
+        parts.append("The main things behind this result are: " + ", ".join(factors) + ".")
+
+    if words & {"resource", "resources", "learn", "read", "tool", "tools", "link", "links"} and resources:
+        parts.append("Helpful resources: " + " ".join(resources[:2]))
+    elif words & {"goal", "goals", "month", "weeks", "plan", "improve", "improvement"} and goals:
+        parts.append("Goals to aim for: " + " ".join(goals[:2]))
+    elif actions:
+        parts.append("Start with this: " + actions[0])
+        if goals:
+            parts.append("Then work toward this: " + goals[0])
+    else:
+        parts.append("There are no specific concerns right now, so keep up your current routine.")
+
+    parts.append("This is an automatic reply based on your approved action plan. Talk to your teacher if you would like to go through it together.")
+    return " ".join(parts)
+
+
+def build_fallback_teacher_summary(name, risk_level, concerns, guidance):
+    """Teacher summary built from the approved guidance when the local AI (Ollama) is not available."""
+    risk = str(risk_level).lower()
+    lines = [name + " is currently at " + risk + " academic risk."]
+    if concerns:
+        concern_text = ", ".join(c.replace("_", " ") for c in concerns)
+        lines.append("The main factors behind this are: " + concern_text + ". These are the areas most likely to be holding the student back.")
+    if guidance:
+        steps = " ".join(str(i + 1) + ". " + g["suggested_action"] for i, g in enumerate(guidance))
+        lines.append("What you can do to help: " + steps)
+    else:
+        lines.append("No specific concerns were identified, so routine monitoring is enough for now.")
+    lines.append("This summary was generated automatically from the system's approved guidance.")
+    return " ".join(lines)
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     try:
@@ -462,13 +512,18 @@ Answer the student's question below. If their question relates to what they shou
 Student's question: {user_question}
 """
 
-        response = ollama.chat(model="llama3.2", messages=[
-            {"role": "user", "content": prompt}
-        ])
+        try:
+            response = ollama.chat(model="llama3.2", messages=[
+                {"role": "user", "content": prompt}
+            ])
+            answer = response["message"]["content"]
+        except Exception:
+            # Ollama is not available (for example on the live website): answer from the approved plan
+            answer = build_fallback_answer(risk_label, contributing_factors, actions, goals, resources, user_question)
 
         return jsonify({
             "risk_level": risk_label,
-            "answer": response["message"]["content"]
+            "answer": answer
         })
 
     except Exception as e:
@@ -595,10 +650,17 @@ Write a short, clear explanation for the TEACHER (not the student) covering:
 Keep it brief, professional, and actionable. Do not invent facts not given above.
 """
 
-        ai_response = ollama.chat(model="llama3.2", messages=[
-            {"role": "user", "content": teacher_prompt}
-        ])
-        teacher_summary = ai_response["message"]["content"]
+        try:
+            ai_response = ollama.chat(model="llama3.2", messages=[
+                {"role": "user", "content": teacher_prompt}
+            ])
+            teacher_summary = ai_response["message"]["content"]
+        except Exception:
+            # Ollama is not available (for example on the live website)
+            teacher_summary = build_fallback_teacher_summary(
+                student.name, latest.risk_level,
+                [f[0] for f in contributing_factors[:3]], teacher_guidance
+            )
 
         return jsonify({
             "user_id": user_id,
