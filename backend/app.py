@@ -411,37 +411,92 @@ def recommendations():
         return jsonify({"error": str(e)}), 400
 
 def build_fallback_answer(risk_label, contributing_factors, actions, goals, resources, question):
-    """Answer from the approved recommendations when the local AI (Ollama) is not available."""
+    """Friendly reply built from the approved recommendations when the local AI (Ollama) is not available."""
     import re
 
+    q = (question or "").lower().strip()
+    words = set(re.findall(r"[a-z']+", q))
     risk = str(risk_label).lower()
-    words = set(re.findall(r"[a-z]+", (question or "").lower()))
     factors = [name.replace("_", " ") for name, value in contributing_factors[:3]]
+    menu = "You can ask me about your risk level, why you got it, what to focus on first, your goals, helpful resources, or areas like attendance, sleep, study time or marks."
 
-    if risk == "low":
-        opening = "Good news: your risk level is low, which means your current habits are working well."
-    elif risk == "medium":
-        opening = "Your risk level is medium. A few areas need attention, and small changes can make a real difference."
-    else:
-        opening = "Your risk level is high. That is a signal to get support early, and there are clear steps you can start today."
+    # 1. Safety first: never answer a message about self-harm with study tips
+    crisis = ("suicide", "kill myself", "end my life", "want to die", "hurt myself", "self harm", "self-harm", "no reason to live")
+    if any(p in q for p in crisis):
+        return ("I'm really sorry you are going through this, and I'm glad you said it. Please talk to someone right now: a teacher, a family member, "
+                "a friend you trust, or a local crisis helpline. If you might be in danger, contact your local emergency services. "
+                "You do not have to handle this alone.")
 
-    parts = [opening]
-    if factors:
-        parts.append("The main things behind this result are: " + ", ".join(factors) + ".")
+    # 2. Feelings
+    feelings = {"stressed", "stress", "anxious", "anxiety", "sad", "depressed", "overwhelmed", "tired", "worried", "scared",
+                "afraid", "lonely", "burnout", "hopeless", "demotivated", "unmotivated", "panic", "exhausted", "upset", "nervous"}
+    if words & feelings:
+        return ("I'm sorry you're feeling this way, and it's okay to feel it. Try one small step for today, like a short walk or a "
+                "20-minute study block, and be kind to yourself. If it keeps going, please talk to a teacher, a counsellor or someone you trust. "
+                "When you're ready, I can help you pick one small thing to work on.")
 
+    # 3. Small talk
+    if any(p in q for p in ("how are you", "how r u", "how are u", "how's it going", "hows it going", "what's up", "whats up", "how do you do")):
+        return "I'm doing well, thanks for asking! How are you feeling about your studies today? " + menu
+    if words & {"thanks", "thank", "thankyou", "thx", "ty", "appreciate"}:
+        return "You're welcome! Is there anything else you'd like to go through?"
+    if words & {"bye", "goodbye", "cya"} or "see you" in q or "good night" in q:
+        return "Take care, and good luck with your studies! Come back any time, especially after your next check-in."
+    if words & {"hi", "hii", "hello", "hey", "hiya", "yo", "hola", "namaste"} and len(words) <= 4:
+        return "Hey! What can I help you with today? " + menu
+    if any(p in q for p in ("who are you", "what are you", "your name", "what can you do", "how can you help", "what do you do")) or words == {"help"}:
+        return ("I'm the EduGuide assistant. I can explain your risk level, the factors behind it and your action plan. "
+                "On this online version my replies are automatic and based on your approved plan. " + menu)
+
+    closing = " This is an automatic reply based on your approved action plan. Talk to your teacher if you would like to go through it together."
+
+    # 4. A specific area the student asks about, answered from the approved advice
+    topics = [
+        ({"attendance", "absent", "absence", "absences", "classes", "skipping", "bunking"}, ["attendance", "absence_days", "Absent"], "attendance"),
+        ({"sleep", "sleeping", "insomnia"}, ["sleep_hours"], "sleep"),
+        ({"study", "studying", "revision", "revise", "timetable", "schedule"}, ["study_time", "hours_studied"], "study time"),
+        ({"python"}, ["Python_score"], "Python"),
+        ({"java"}, ["Java_score"], "Java"),
+        ({"gpa", "cgpa", "marks", "grades", "grade", "scores", "score"}, ["GPA", "avg_score", "previous_scores"], "marks"),
+        ({"exam", "exams", "test", "tests"}, ["exam_score", "test_prep"], "exams"),
+        ({"motivation", "motivated", "motivate", "lazy", "procrastinate", "procrastinating"}, ["motivation_level"], "motivation"),
+        ({"internet", "wifi"}, ["internet_access"], "internet access"),
+    ]
+    for keywords, keys, label in topics:
+        if words & keywords:
+            for key in keys:
+                if key in RECOMMENDATIONS:
+                    advice = RECOMMENDATIONS[key]
+                    return ("Here is the approved advice on " + label + ": " + advice["immediate"] + " " + advice["short_term"] + " " + advice["resource"]
+                            + " Want me to go through anything else?" + closing)
+
+    # 5. Questions about the result itself
+    if words & {"why", "reason", "reasons", "cause", "because", "explain", "factor", "factors", "risk", "level", "result"}:
+        if risk == "low":
+            text = "Your risk level is low, which means your current habits are working well."
+        elif risk == "medium":
+            text = "Your risk level is medium. A few areas need attention, and small changes can make a real difference."
+        else:
+            text = "Your risk level is high. That is a signal to get support early, and there are clear steps you can start today."
+        if factors:
+            text += " The factors that influenced this the most are: " + ", ".join(factors) + "."
+        return text + " Ask me what to focus on first if you'd like a starting point." + closing
+
+    # 6. Resources, goals, next steps
     if words & {"resource", "resources", "learn", "read", "tool", "tools", "link", "links"} and resources:
-        parts.append("Helpful resources: " + " ".join(resources[:2]))
-    elif words & {"goal", "goals", "month", "weeks", "plan", "improve", "improvement"} and goals:
-        parts.append("Goals to aim for: " + " ".join(goals[:2]))
-    elif actions:
-        parts.append("Start with this: " + actions[0])
+        return "Helpful resources for you: " + " ".join(resources[:2]) + closing
+    if words & {"goal", "goals", "month", "weeks", "plan", "improve", "improvement"} and goals:
+        return "Goals to aim for: " + " ".join(goals[:2]) + closing
+    if words & {"focus", "first", "next", "start", "begin", "should", "do"} and actions:
+        reply = "Start with this: " + actions[0]
         if goals:
-            parts.append("Then work toward this: " + goals[0])
-    else:
-        parts.append("There are no specific concerns right now, so keep up your current routine.")
+            reply += " Then work toward this: " + goals[0]
+        return reply + closing
+    if not actions and words & {"focus", "first", "next", "start", "should", "do", "goal", "goals", "plan", "improve"}:
+        return "There are no specific concerns right now, so keep up your current routine." + closing
 
-    parts.append("This is an automatic reply based on your approved action plan. Talk to your teacher if you would like to go through it together.")
-    return " ".join(parts)
+    # 7. Not understood: be honest and show what works
+    return "I'm not sure I understood that. " + menu
 
 
 def build_fallback_teacher_summary(name, risk_level, concerns, guidance):
