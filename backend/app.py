@@ -31,6 +31,74 @@ def protect_staff_signup():
             if not code or data.get("invite_code") != code:
                 return jsonify({"error": "Teacher accounts need an invite code. Please contact the administrator."}), 403
 
+# =====================================================
+# LOGIN PROTECTION
+# After login the server gives out a signed token. Every request except the
+# public ones must carry it, and staff areas need the right role.
+# =====================================================
+import re
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+
+_secret = os.environ.get("SECRET_KEY") or (None if os.environ.get("VERCEL") else "dev-only-secret-change-me")
+_serializer = URLSafeTimedSerializer(_secret) if _secret else None
+TOKEN_MAX_AGE = 12 * 60 * 60   # 12 hours
+
+PUBLIC_PATHS = {"/", "/login", "/register", "/fairness-report"}
+
+
+def make_token(user):
+    if _serializer is None:
+        raise RuntimeError("SECRET_KEY is not set on the server")
+    return _serializer.dumps({"user_id": user.id, "role": user.role})
+
+
+def read_token():
+    if _serializer is None:
+        return None
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    try:
+        return _serializer.loads(header[7:], max_age=TOKEN_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+
+
+@app.before_request
+def require_login():
+    if request.method == "OPTIONS" or request.path in PUBLIC_PATHS:
+        return None
+
+    info = read_token()
+    if not info:
+        return jsonify({"error": "Login required"}), 401
+
+    role = info.get("role")
+    uid = info.get("user_id")
+    path = request.path
+    is_staff = role in ("teacher", "admin")
+
+    if path.startswith("/admin/") and role != "admin":
+        return jsonify({"error": "Admin access only"}), 403
+    if (path.startswith("/teacher/") or path == "/chatroom/lock") and not is_staff:
+        return jsonify({"error": "Teacher access only"}), 403
+
+    # A student may only open their own records
+    owned = re.match(r"^/(?:student/(?:progress|alerts|profile|remarks)|leaderboard)/(\d+)$", path)
+    if owned and not is_staff and int(owned.group(1)) != uid:
+        return jsonify({"error": "You can only open your own records"}), 403
+
+    # Requests that carry a user_id in the body must match the logged-in person
+    if request.method == "POST" and path in ("/predict", "/heartbeat", "/chatroom/messages"):
+        data = request.get_json(silent=True) or {}
+        if not is_staff and str(data.get("user_id")) != str(uid):
+            return jsonify({"error": "This does not match your account"}), 403
+        if path == "/chatroom/messages" and data.get("role") != role:
+            return jsonify({"error": "This does not match your account"}), 403
+
+    return None
+
+
 # Tell Flask where the database lives
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -338,7 +406,8 @@ def login():
             "message": "Login successful",
             "user_id": user.id,
             "name": user.name,
-            "role": user.role
+            "role": user.role,
+            "token": make_token(user)
         })
 
     except Exception as e:

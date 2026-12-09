@@ -420,6 +420,32 @@ tr.row-clickable:hover { background:#fafbff; }
 <script>
 const API_BASE_URL = (location.hostname === "localhost" || location.hostname === "127.0.0.1") ? "http://127.0.0.1:5000" : "";
 
+/* Send the login token with every request to the server, and return to the login page if it is rejected */
+(function () {
+    const originalFetch = window.fetch;
+    window.fetch = function (url, options) {
+        const target = String(url);
+        const isApi = API_BASE_URL !== "" ? target.indexOf(API_BASE_URL) === 0 : target.charAt(0) === "/";
+        if (!isApi) {
+            return originalFetch(url, options);
+        }
+        options = options || {};
+        try {
+            const saved = JSON.parse(localStorage.getItem("eduguide_user") || "{}");
+            if (saved.token) {
+                options.headers = Object.assign({}, options.headers, { "Authorization": "Bearer " + saved.token });
+            }
+        } catch (e) {}
+        return originalFetch(url, options).then(function (response) {
+            if (response.status === 401) {
+                localStorage.removeItem("eduguide_user");
+                window.location.href = "index.html";
+            }
+            return response;
+        });
+    };
+})();
+
 const sessionRaw = localStorage.getItem("eduguide_user");
 let currentUser = null;
 
