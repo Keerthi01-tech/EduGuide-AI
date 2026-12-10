@@ -2633,6 +2633,12 @@ section {
 }
 .legal-btn-agree:hover { background: var(--primary-dark); }
 
+
+.password-rules { list-style: none; margin: 6px 0 4px; padding: 0; }
+.password-rules li { font-size: 12px; color: #8a93a5; padding-left: 20px; position: relative; line-height: 1.7; }
+.password-rules li::before { content: "\25CB"; position: absolute; left: 0; }
+.password-rules li.met { color: #16a34a; }
+.password-rules li.met::before { content: "\2713"; }
 </style>
 </head>
 
@@ -4951,8 +4957,15 @@ section {
                         </div>
 
                         <div class="password-hint">
-                            Use at least 6 characters.
+                            Your password must have:
                         </div>
+                        <ul class="password-rules" id="passwordRules">
+                            <li data-rule="length">At least 8 characters</li>
+                            <li data-rule="upper">One uppercase letter (A-Z)</li>
+                            <li data-rule="lower">One lowercase letter (a-z)</li>
+                            <li data-rule="number">One number (0-9)</li>
+                            <li data-rule="symbol">One symbol (for example @ # ! $)</li>
+                        </ul>
 
 
                         <small
@@ -5994,6 +6007,38 @@ function clearSignupErrors() {
    FORM VALIDATION (SIGNUP)
 ========================================================= */
 
+/* =========================================================
+   PASSWORD STRENGTH (live checklist)
+========================================================= */
+
+function passwordRuleResults(value) {
+    return {
+        length: value.length >= 8,
+        upper: /[A-Z]/.test(value),
+        lower: /[a-z]/.test(value),
+        number: /[0-9]/.test(value),
+        symbol: /[^A-Za-z0-9\s]/.test(value)
+    };
+}
+
+function isStrongPassword(value) {
+    const results = passwordRuleResults(value);
+    return results.length && results.upper && results.lower && results.number && results.symbol;
+}
+
+function updatePasswordRules() {
+    const results = passwordRuleResults(signupPassword.value);
+    document.querySelectorAll("#passwordRules li").forEach(function (item) {
+        item.classList.toggle("met", results[item.getAttribute("data-rule")]);
+    });
+}
+
+signupPassword.addEventListener("input", updatePasswordRules);
+signupForm.addEventListener("reset", function () {
+    setTimeout(updatePasswordRules, 0);
+});
+
+
 function validateSignupForm() {
 
     clearSignupErrors();
@@ -6113,10 +6158,10 @@ function validateSignupForm() {
 
     }
 
-    else if (signupPassword.value.length < 6) {
+    else if (!isStrongPassword(signupPassword.value)) {
 
         signupPasswordError.textContent =
-            "Password must contain at least 6 characters.";
+            "Password must meet every rule in the checklist below.";
 
         signupPassword.classList.add("input-error");
 

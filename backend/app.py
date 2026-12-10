@@ -364,6 +364,23 @@ def register():
         if data.get("role") == "admin":
             return jsonify({"error": "Admin accounts cannot be created through public registration."}), 403
 
+        # Password strength rule (same as the sign-up page checklist)
+        import re
+        password = data.get("password") or ""
+        missing = []
+        if len(password) < 8:
+            missing.append("at least 8 characters")
+        if not re.search(r"[A-Z]", password):
+            missing.append("an uppercase letter")
+        if not re.search(r"[a-z]", password):
+            missing.append("a lowercase letter")
+        if not re.search(r"[0-9]", password):
+            missing.append("a number")
+        if not re.search(r"[^A-Za-z0-9\s]", password):
+            missing.append("a symbol")
+        if missing:
+            return jsonify({"error": "Password needs " + ", ".join(missing) + "."}), 400
+
         # Check if email is already used
         existing_user = User.query.filter_by(email=data["email"]).first()
         if existing_user:
