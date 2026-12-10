@@ -47,6 +47,8 @@ Most students who fall behind are noticed only after the exam results arrive. **
 
 Teachers see the whole class at a glance with plain-language summaries. Administrators see live system activity. The whole project runs on a single laptop with free tools, and the chatbot needs no API key.
 
+**Live demo:** [eduguide-ai-puce.vercel.app](https://eduguide-ai-puce.vercel.app/index.html). It uses demo data and built-in assistant replies, and the teacher and admin pages need accounts created by the administrator.
+
 ## Key features
 
 | For students | For teachers | For administrators |
@@ -107,7 +109,7 @@ Dataset: **8,500 students, 22 columns**, no missing values, split 80% training (
 ## Responsible AI
 
 - **Explainable:** every prediction comes with its top contributing factors. Across the dataset, absence, GPA, attendance, exam score and previous scores matter most.
-- **Fairness check:** `/fairness-report` compares risk by gender. High-risk rate is 10.6% for female and 10.1% for male students, and `gender` and `age` rank near the bottom of the SHAP importance list.
+- **Fairness check:** `/fairness-report` compares how risk labels are spread across gender groups. High-risk rate is 10.6% for female and 10.1% for male students, and `gender` and `age` rank near the bottom of the SHAP importance list. This is a descriptive check only and does not prove the model treats every group equally.
 - **Privacy basics:** passwords are hashed, admin accounts cannot be created through sign-up, and students never see another student's scores or risk level.
 - **Decision support, not a verdict:** the output is guidance for people, and it is labelled as AI-generated on every dashboard.
 
@@ -140,10 +142,12 @@ EduGuide-AI/
 │   ├── models_db.py                   database tables
 │   └── create_admin.py                one-time admin account setup
 ├── docs/images/                       README images
-├── index.html                         landing page, login and sign-up
-├── student-dashboard.html
-├── teacher-dashboard.html
-├── admin-dashboard.html
+├── public/                            the web pages
+│   ├── index.html                     landing page, login and sign-up
+│   ├── student-dashboard.html
+│   ├── teacher-dashboard.html
+│   └── admin-dashboard.html
+├── pyproject.toml                     online entry point and packages (Vercel)
 ├── requirements.txt
 └── LICENSE
 ```
@@ -185,6 +189,7 @@ python backend\app.py
 Open a **second** PowerShell window in the same folder and serve the pages:
 
 ```powershell
+cd public
 python -m http.server 5500
 ```
 
@@ -201,6 +206,8 @@ Then visit **http://localhost:5500/index.html**. The backend runs at `http://127
 </details>
 
 ## API overview
+
+All endpoints except `/register`, `/login` and `/fairness-report` need a login token (`Authorization: Bearer <token>`).
 
 | Area | Endpoints |
 | --- | --- |
@@ -221,9 +228,9 @@ Then visit **http://localhost:5500/index.html**. The backend runs at `http://127
 - The test set contains only 176 high-risk students, and 77% of the data is the medium class.
 - The model was trained on one dataset, and the 20 inputs are simplified into the form fields.
 - The Terms of Service and Privacy Policy are samples for a college project and have not been reviewed by a lawyer.
-- The chatbot and teacher summaries need Ollama running on the same machine.
+- The full AI replies need Ollama on your own computer. The online version gives automatic replies built from approved advice.
 
-**Future work:** verified student records, saving department and year at sign-up, a public transparency page for the fairness report, deployment with a fallback when Ollama is unavailable, and a live link to a real school attendance and marks system.
+**Future work:** verified student records, saving department and year at sign-up, a public transparency page for the fairness report, and a live link to a real school attendance and marks system.
 
 ## Author
 
