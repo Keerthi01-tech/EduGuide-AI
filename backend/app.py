@@ -693,7 +693,7 @@ def fairness_report():
         return jsonify({
             "fairness_check": "risk distribution by gender",
             "results": report,
-            "note": "Similar percentages across groups indicate the model is not biased toward a particular gender."
+            "note": "This report compares how risk labels are spread across gender groups. It is a descriptive check only and does not prove the model treats every group equally."
         })
 
     except Exception as e:
