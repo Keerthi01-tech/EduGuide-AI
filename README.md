@@ -235,7 +235,7 @@ All endpoints except `/register`, `/login` and `/fairness-report` need a login t
 ## Author
 
 **Keerthi Shri G**: third-year Computer Science and Engineering student.
-Email: [keerthishri2004@gmail.com](mailto:keerthishri2004@gmail.com) · GitHub: [@Keerthi01-tech](https://github.com/Keerthi01-tech)
+Email: [keerthishri3107@gmail.com](mailto:keerthishri3107@gmail.com) · GitHub: [@Keerthi01-tech](https://github.com/Keerthi01-tech)
 
 ## License and acknowledgements
 
